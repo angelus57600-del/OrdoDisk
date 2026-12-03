@@ -1,0 +1,4 @@
+ordodisk_rs/target/
+*.pdb
+.DS_Store
+Thumbs.db
