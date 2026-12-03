@@ -31,6 +31,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$lnk1 = $ws.CreateShortcut([Environment]::GetFolderPath('Desktop') + '\OrdoDisk.lnk'); " ^
   "$lnk1.TargetPath = '%INSTALL_DIR%\OrdoDisk.exe'; " ^
   "$lnk1.WorkingDirectory = '%INSTALL_DIR%'; " ^
+  "$lnk1.IconLocation = '%INSTALL_DIR%\OrdoDisk.ico,0'; " ^
   "$lnk1.Description = 'OrdoDisk - Organisateur intelligent de disque'; " ^
   "$lnk1.Save(); " ^
   "$sm = [Environment]::GetFolderPath('Programs') + '\OrdoDisk'; " ^
@@ -38,7 +39,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$lnk2 = $ws.CreateShortcut($sm + '\OrdoDisk.lnk'); " ^
   "$lnk2.TargetPath = '%INSTALL_DIR%\OrdoDisk.exe'; " ^
   "$lnk2.WorkingDirectory = '%INSTALL_DIR%'; " ^
-  "$lnk2.Save();"
+  "$lnk2.IconLocation = '%INSTALL_DIR%\OrdoDisk.ico,0'; " ^
+  "$lnk2.Save(); " ^
+  "ie4uinit.exe -show"
 
 echo [OK] Raccourcis Bureau et Menu Demarrer crees.
 echo.
