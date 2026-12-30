@@ -1,0 +1,137 @@
+name: Build OrdoDisk (Windows, macOS, Linux)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, kind: windows, label: Windows-x64 }
+          # Ubuntu 22.04 : glibc plus ancienne, donc compatible avec plus de distributions.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, kind: linux, label: Linux-x64 }
+          - { os: macos-latest, target: x86_64-apple-darwin, kind: macos, label: macOS-Intel }
+          - { os: macos-latest, target: aarch64-apple-darwin, kind: macos, label: macOS-AppleSilicon }
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      BIN: ordodisk_rs/target/${{ matrix.target }}/release/ordodisk
+      OUT: OrdoDisk-${{ matrix.label }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: matrix.kind == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libgl1-mesa-dri libgl1 libegl1 xvfb
+
+      - name: Install Rust target
+        run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add ${{ matrix.target }}
+
+      - name: Build release
+        working-directory: ordodisk_rs
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Startup check (Linux)
+        if: matrix.kind == 'linux'
+        run: |
+          code=0
+          timeout 15 xvfb-run -a "$BIN" || code=$?
+          echo "exit code: $code (124 = still running after 15 s)"
+          test "$code" -eq 124
+
+      - name: Startup check (macOS Apple Silicon)
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: |
+          "$BIN" & pid=$!
+          sleep 15
+          kill -0 "$pid"
+          kill "$pid"
+
+      - name: Package (Windows)
+        if: matrix.kind == 'windows'
+        run: |
+          mkdir -p dist
+          cp "$BIN.exe" "dist/$OUT.exe"
+
+      - name: Package (Linux)
+        if: matrix.kind == 'linux'
+        run: |
+          mkdir -p dist "stage/OrdoDisk"
+          cp "$BIN" "stage/OrdoDisk/OrdoDisk"
+          cp logo.png installers/install.sh "stage/OrdoDisk/"
+          chmod +x "stage/OrdoDisk/OrdoDisk" "stage/OrdoDisk/install.sh"
+          tar -C stage -czf "dist/$OUT.tar.gz" "OrdoDisk"
+
+      - name: Package (macOS .app)
+        if: matrix.kind == 'macos'
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' ordodisk_rs/Cargo.toml | head -1)"
+          app="stage/OrdoDisk.app/Contents"
+          mkdir -p dist "$app/MacOS" "$app/Resources" icon.iconset
+          cp "$BIN" "$app/MacOS/OrdoDisk"
+          chmod +x "$app/MacOS/OrdoDisk"
+          for s in 16 32 128 256 512; do
+            sips -s format png -z $s $s logo.png --out "icon.iconset/icon_${s}x${s}.png" >/dev/null
+            sips -s format png -z $((s*2)) $((s*2)) logo.png --out "icon.iconset/icon_${s}x${s}@2x.png" >/dev/null
+          done
+          iconutil -c icns icon.iconset -o "$app/Resources/OrdoDisk.icns"
+          cat > "$app/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>OrdoDisk</string>
+            <key>CFBundleExecutable</key><string>OrdoDisk</string>
+            <key>CFBundleIdentifier</key><string>com.ordodisk.app</string>
+            <key>CFBundleIconFile</key><string>OrdoDisk</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>$version</string>
+            <key>CFBundleVersion</key><string>$version</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$app/Info.plist"
+          # Signature locale (ad hoc) : pas de compte Apple, donc pas de notarisation.
+          codesign --force --deep --sign - "stage/OrdoDisk.app"
+          codesign --verify --deep --strict "stage/OrdoDisk.app"
+          ditto -c -k --keepParent "stage/OrdoDisk.app" "dist/$OUT.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.OUT }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* installers/Install-OrdoDisk.bat --title "OrdoDisk $GITHUB_REF_NAME" --generate-notes

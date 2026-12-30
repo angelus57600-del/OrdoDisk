@@ -10,11 +10,17 @@ ARCH_NAME="$(uname -m)"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+case "$OS_NAME-$ARCH_NAME" in
+  Linux-x86_64) LABEL="Linux-x64" ;;
+  Darwin-arm64) LABEL="macOS-AppleSilicon" ;;
+  Darwin-x86_64) LABEL="macOS-Intel" ;;
+  *) LABEL="" ;;
+esac
+
 BIN_SRC=""
 for candidate in \
-  "$SCRIPT_DIR/OrdoDisk-Linux-x64" \
-  "$SCRIPT_DIR/OrdoDisk-macOS-AppleSilicon" \
-  "$SCRIPT_DIR/OrdoDisk-macOS-Intel" \
+  "$SCRIPT_DIR/OrdoDisk" \
+  "$SCRIPT_DIR/OrdoDisk-$LABEL" \
   "$ROOT_DIR/ordodisk_rs/target/release/ordodisk"; do
   if [ -f "$candidate" ]; then
     BIN_SRC="$candidate"
@@ -46,7 +52,7 @@ if [ "$OS_NAME" = "Darwin" ]; then
   <key>CFBundleName</key><string>OrdoDisk</string>
   <key>CFBundleExecutable</key><string>OrdoDisk</string>
   <key>CFBundleIdentifier</key><string>com.ordodisk.app</string>
-  <key>CFBundleVersion</key><string>2.0.0</string>
+  <key>CFBundleVersion</key><string>2.0.1</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>
@@ -59,9 +65,12 @@ else
   mkdir -p "$INSTALL_BIN" "$APP_SHARE" "$ICON_SHARE"
   cp "$BIN_SRC" "$INSTALL_BIN/ordodisk"
   chmod +x "$INSTALL_BIN/ordodisk"
-  if [ -f "$ROOT_DIR/logo.png" ]; then
-    cp "$ROOT_DIR/logo.png" "$ICON_SHARE/ordodisk.png"
-  fi
+  for logo in "$SCRIPT_DIR/logo.png" "$ROOT_DIR/logo.png"; do
+    if [ -f "$logo" ]; then
+      cp "$logo" "$ICON_SHARE/ordodisk.png"
+      break
+    fi
+  done
   cat > "$APP_SHARE/ordodisk.desktop" <<EOF
 [Desktop Entry]
 Type=Application
