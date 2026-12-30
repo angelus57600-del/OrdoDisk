@@ -52,7 +52,7 @@ if [ "$OS_NAME" = "Darwin" ]; then
   <key>CFBundleName</key><string>OrdoDisk</string>
   <key>CFBundleExecutable</key><string>OrdoDisk</string>
   <key>CFBundleIdentifier</key><string>com.ordodisk.app</string>
-  <key>CFBundleVersion</key><string>2.0.0</string>
+  <key>CFBundleVersion</key><string>2.0.1</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

@@ -1,6 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
-title Installateur OrdoDisk v2.0.0
+title Installateur OrdoDisk v2.0.1
 
 echo ============================================
 echo   Installation de OrdoDisk (Windows x64)
